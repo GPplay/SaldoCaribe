@@ -13,38 +13,8 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  final List<HistoryItem> _historyItems = [
-    HistoryItem(
-      cardNumber: '**** **** **** 1234',
-      balance: '\$2,000',
-      date: '2024-01-15 10:30',
-      queryType: 'Saldo',
-    ),
-    HistoryItem(
-      cardNumber: '**** **** **** 5678',
-      balance: '\$1,500',
-      date: '2024-01-14 16:45',
-      queryType: 'Estado de Cuenta',
-    ),
-    HistoryItem(
-      cardNumber: '**** **** **** 9012',
-      balance: '\$850',
-      date: '2024-01-13 08:20',
-      queryType: 'Saldo',
-    ),
-    HistoryItem(
-      cardNumber: '**** **** **** 3456',
-      balance: '\$3,200',
-      date: '2024-01-12 14:15',
-      queryType: 'Transacciones',
-    ),
-    HistoryItem(
-      cardNumber: '**** **** **** 7890',
-      balance: '\$450',
-      date: '2024-01-11 11:00',
-      queryType: 'Saldo',
-    ),
-  ];
+  // All test data has been removed.
+  final List<HistoryItem> _historyItems = [];
 
   void _clearHistory() {
     showDialog(
@@ -84,10 +54,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
+  // The navigation error is fixed. It now passes the cardNumber.
   void _viewResult(HistoryItem item) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const ResultsScreen()),
+      MaterialPageRoute(
+        builder: (context) => ResultsScreen(cardNumber: item.cardNumber),
+      ),
     );
   }
 
@@ -145,56 +118,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         color: Colors.white,
                       ),
                     ),
-                    title: Row(
-                      children: [
-                        Text(
-                          item.cardNumber,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withAlpha((255 * 0.1).round()),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            item.queryType,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
+                    title: Text(
+                      item.cardNumber,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(
-                          'Saldo: ${item.balance}',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(
+                        item.date,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.date,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                     trailing: const Icon(
                       Icons.arrow_forward_ios,
@@ -206,14 +144,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 );
               },
             ),
-      floatingActionButton: _historyItems.isNotEmpty
-          ? FloatingActionButton.extended(
-              onPressed: _clearHistory,
-              backgroundColor: AppColors.error,
-              icon: const Icon(Icons.delete),
-              label: const Text(AppStrings.clearHistory),
-            )
-          : null,
     );
   }
 }

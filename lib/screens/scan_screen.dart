@@ -1,5 +1,6 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../widgets/custom_button.dart';
@@ -14,42 +15,115 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
+  CameraController? _controller;
+  Future<void>? _initializeControllerFuture;
+  final TextRecognizer _textRecognizer = TextRecognizer();
+  bool _isScanning = false;
   bool isOCRMode = true;
-  bool isScanning = false;
 
-  void _toggleScanMode() {
-    setState(() {
-      isOCRMode = !isOCRMode;
-    });
-    HapticFeedback.lightImpact();
+  @override
+  void initState() {
+    super.initState();
+    _initializeCamera();
   }
 
-  void _simulateScan() {
-    setState(() {
-      isScanning = true;
+  Future<void> _initializeCamera() async {
+    final cameras = await availableCameras();
+    if (cameras.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se encontraron cámaras.')),
+        );
+      }
+      return;
+    }
+    final firstCamera = cameras.first;
+
+    _controller = CameraController(
+      firstCamera,
+      ResolutionPreset.high,
+      enableAudio: false,
+    );
+
+    _initializeControllerFuture = _controller!.initialize().then((_) {
+      if (mounted) setState(() {});
     });
-    
-    // Simulate scan delay
-    Future.delayed(const Duration(seconds: 2), () {
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    _textRecognizer.close();
+    super.dispose();
+  }
+
+  void _scanImage() async {
+    if (_isScanning || _controller == null || !_controller!.value.isInitialized) return;
+
+    setState(() {
+      _isScanning = true;
+    });
+
+    try {
+      await _initializeControllerFuture;
+      final image = await _controller!.takePicture();
+      final inputImage = InputImage.fromFilePath(image.path);
+      final recognizedText = await _textRecognizer.processImage(inputImage);
+
+      String? cardNumber = _findCardNumber(recognizedText);
+
+      if (mounted) {
+        if (cardNumber != null) {
+          _showConfirmationDialog(cardNumber);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text(AppStrings.scanError)),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ocurrió un error al escanear: $e')),
+        );
+      }
+    } finally {
       if (mounted) {
         setState(() {
-          isScanning = false;
+          _isScanning = false;
         });
-        _showConfirmationDialog();
       }
-    });
+    }
   }
 
-  void _showConfirmationDialog() {
+  String? _findCardNumber(RecognizedText recognizedText) {
+    final RegExp cardRegex = RegExp(r'(\d{4}[\s-]?){3}\d{4}');
+    for (TextBlock block in recognizedText.blocks) {
+      for (TextLine line in block.lines) {
+        String text = line.text.replaceAll(' ', '-');
+        if (cardRegex.hasMatch(text)) {
+          final match = cardRegex.firstMatch(text);
+          if (match != null) {
+            return match.group(0)!.replaceAll('-', ' ');
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  void _showConfirmationDialog(String detectedNumber) {
     showDialog(
       context: context,
       builder: (context) => ConfirmationDialog(
-        detectedNumber: '**** **** **** 1234',
+        detectedNumber: detectedNumber,
         onConfirm: () {
           Navigator.pop(context);
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => const ResultsScreen()),
+            MaterialPageRoute(
+              builder: (context) => ResultsScreen(cardNumber: detectedNumber),
+            ),
           );
         },
         onCancel: () => Navigator.pop(context),
@@ -131,120 +205,49 @@ class _ScanScreenState extends State<ScanScreen> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  // Camera placeholder
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isOCRMode ? Icons.document_scanner : Icons.qr_code_scanner,
-                          size: 80,
-                          color: Colors.white54,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          isOCRMode 
-                            ? 'Apunta la cámara a la tarjeta'
-                            : 'Enfoca el código de barras',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ],
-                    ),
+                  FutureBuilder<void>(
+                    future: _initializeControllerFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.done &&
+                          _controller != null &&
+                          _controller!.value.isInitialized) {
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: CameraPreview(_controller!),
+                        );
+                      } else {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                    },
                   ),
                   
                   // Orange overlay frame
-                  Center(
-                    child: Container(
-                      width: 280,
-                      height: isOCRMode ? 180 : 120,
+                  Container(
+                    width: 300,
+                    height: 190, // Aspect ratio for a typical card
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: AppColors.primary.withAlpha((255 * 0.7).round()),
+                        width: 4,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+
+                  if (_isScanning)
+                    Container(
                       decoration: BoxDecoration(
-                        border: Border.all(
+                         color: Colors.black.withAlpha((255 * 0.5).round()),
+                         borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(
                           color: AppColors.primary,
-                          width: 3,
                         ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: isScanning
-                        ? Container(
-                            decoration: BoxDecoration(
-                              //color: AppColors.primary.withOpacity(0.2),
-                              color: AppColors.primary.withAlpha((255 * 0.2).round()),
-                            ),
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          )
-                        : null,
-                    ),
-                  ),
-                  
-                  // Corner guides
-                  Positioned(
-                    left: 50,
-                    top: 50,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        border: const Border(
-                          left: BorderSide(color: AppColors.primary, width: 4),
-                          top: BorderSide(color: AppColors.primary, width: 4),
-                        ),
-                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    right: 50,
-                    top: 50,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        border: const Border(
-                          right: BorderSide(color: AppColors.primary, width: 4),
-                          top: BorderSide(color: AppColors.primary, width: 4),
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 50,
-                    bottom: 50,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        border: const Border(
-                          left: BorderSide(color: AppColors.primary, width: 4),
-                          bottom: BorderSide(color: AppColors.primary, width: 4),
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 50,
-                    bottom: 50,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        border: const Border(
-                          right: BorderSide(color: AppColors.primary, width: 4),
-                          bottom: BorderSide(color: AppColors.primary, width: 4),
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -254,10 +257,14 @@ class _ScanScreenState extends State<ScanScreen> {
           Padding(
             padding: const EdgeInsets.all(24),
             child: CustomButton(
-              text: isScanning ? 'Escaneando...' : 'Iniciar Escaneo',
-              onPressed: isScanning ? null : _simulateScan,
+              text: _isScanning ? 'Escaneando...' : 'Escanear Tarjeta',
+              onPressed: _isScanning ||
+                      _controller == null ||
+                      !_controller!.value.isInitialized
+                  ? null
+                  : _scanImage,
               isPrimary: true,
-              icon: isScanning ? null : Icons.camera_alt,
+              icon: _isScanning ? null : Icons.camera_alt,
             ),
           ),
         ],

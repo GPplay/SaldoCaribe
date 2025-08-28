@@ -16,9 +16,7 @@ class ManualScreen extends StatefulWidget {
 class _ManualScreenState extends State<ManualScreen> {
   final _formKey = GlobalKey<FormState>();
   final _externalNumberController = TextEditingController();
-  final _internalNumberController = TextEditingController(
-    text: '216172783228891539',
-  );
+  final _internalNumberController = TextEditingController();
   
   String _queryType = 'Saldo';
   int _numberOfDays = 30;
@@ -37,6 +35,8 @@ class _ManualScreenState extends State<ManualScreen> {
 
   void _submitForm() {
     if (_formKey.currentState!.validate()) {
+      final cardNumber = _externalNumberController.text;
+
       // Simulate loading
       showDialog(
         context: context,
@@ -47,11 +47,15 @@ class _ManualScreenState extends State<ManualScreen> {
       );
       
       Future.delayed(const Duration(seconds: 2), () {
-        Navigator.pop(context); // Close loading dialog
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const ResultsScreen()),
-        );
+        if (mounted) {
+          Navigator.pop(context); // Close loading dialog
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ResultsScreen(cardNumber: cardNumber),
+            ),
+          );
+        }
         Fluttertoast.showToast(
           msg: AppStrings.consultSuccess,
           toastLength: Toast.LENGTH_SHORT,

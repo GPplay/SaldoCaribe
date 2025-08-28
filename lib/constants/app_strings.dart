@@ -72,4 +72,5 @@ Tu información está protegida en todo momento.
   static const String historyCleared = 'Historial borrado';
   static const String invalidNumber = 'Número inválido';
   static const String fillAllFields = 'Por favor completa todos los campos';
+  static const String scanError = 'No se reconocieron los números, por favor inténtalo de nuevo';
 }
